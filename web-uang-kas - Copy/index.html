@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KasKu — Sistem Pencatatan Uang Kas</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">Rp</div>
+                <div>
+                    <h1>KasKu</h1>
+                    <p class="subtitle">Pencatatan Uang Kas &amp; Arus Keuangan</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button type="button" id="btnExportCsv" class="btn btn-secondary">
+                    Ekspor CSV
+                </button>
+            </div>
+        </header>
+
+        <div id="serverWarning" class="alert-banner hidden" role="alert">
+            <strong>Perhatian:</strong> Aplikasi ini memerlukan server PHP (seperti XAMPP, Laragon, atau <code>php -S localhost:8000</code>) agar penyimpanan data PHP berfungsi.
+        </div>
+
+        <section class="summary-grid" aria-label="Ringkasan Keuangan">
+            <article class="summary-card card-saldo">
+                <span class="summary-label">Saldo Kas Saat Ini</span>
+                <strong id="totalSaldo" class="summary-value">Rp 0</strong>
+                <span id="totalTransaksiText" class="summary-meta">0 transaksi tercatat</span>
+            </article>
+            <article class="summary-card card-masuk">
+                <span class="summary-label">Total Uang Masuk</span>
+                <strong id="totalMasuk" class="summary-value">Rp 0</strong>
+                <span class="summary-meta">Pemasukan kas</span>
+            </article>
+            <article class="summary-card card-keluar">
+                <span class="summary-label">Total Uang Keluar</span>
+                <strong id="totalKeluar" class="summary-value">Rp 0</strong>
+                <span class="summary-meta">Pengeluaran kas</span>
+            </article>
+        </section>
+
+        <main class="main-grid">
+            <section class="panel form-panel" aria-labelledby="formHeading">
+                <h2 id="formHeading">Catat Transaksi Baru</h2>
+                <form id="kasForm" novalidate>
+                    <div class="form-group">
+                        <label for="jenis">Jenis Transaksi</label>
+                        <div class="radio-toggle">
+                            <label class="toggle-option">
+                                <input type="radio" name="jenis" value="masuk" checked>
+                                <span class="toggle-box toggle-masuk">Uang Masuk</span>
+                            </label>
+                            <label class="toggle-option">
+                                <input type="radio" name="jenis" value="keluar">
+                                <span class="toggle-box toggle-keluar">Uang Keluar</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="tanggal">Tanggal</label>
+                            <input type="date" id="tanggal" name="tanggal" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="kategori">Kategori / Nama</label>
+                            <input type="text" id="kategori" name="kategori" placeholder="Misal: Iuran, Konsumsi, ATK" maxlength="50" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="keterangan">Keterangan</label>
+                        <input type="text" id="keterangan" name="keterangan" placeholder="Contoh: Iuran kas bulan Desember" maxlength="120" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="jumlah">Nominal (Rp)</label>
+                        <input type="number" id="jumlah" name="jumlah" placeholder="Contoh: 50000" min="1" step="1" required>
+                    </div>
+
+                    <button type="submit" id="btnSubmit" class="btn btn-primary btn-full">
+                        Simpan Transaksi
+                    </button>
+                </form>
+            </section>
+
+            <section class="panel table-panel" aria-labelledby="tableHeading">
+                <div class="table-header">
+                    <h2 id="tableHeading">Riwayat Transaksi</h2>
+                    <div class="filter-controls">
+                        <input type="search" id="searchInput" placeholder="Cari keterangan / kategori..." aria-label="Cari transaksi">
+                        <select id="filterJenis" aria-label="Filter jenis transaksi">
+                            <option value="semua">Semua Jenis</option>
+                            <option value="masuk">Uang Masuk</option>
+                            <option value="keluar">Uang Keluar</option>
+                        </select>
+                        <input type="month" id="filterBulan" aria-label="Filter bulan">
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Kategori</th>
+                                <th>Keterangan</th>
+                                <th>Jenis</th>
+                                <th class="text-right">Nominal</th>
+                                <th class="text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transaksiBody">
+                            <tr>
+                                <td colspan="6" class="empty-state">Memuat data transaksi...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal Edit Transaksi -->
+    <div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+        <div class="modal-backdrop" id="closeModalBackdrop"></div>
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="editModalTitle">Edit Transaksi</h3>
+                <button type="button" id="btnCloseModal" class="btn-icon" aria-label="Tutup modal">&times;</button>
+            </div>
+            <form id="editForm" novalidate>
+                <input type="hidden" id="editId">
+                <div class="form-group">
+                    <label>Jenis Transaksi</label>
+                    <div class="radio-toggle">
+                        <label class="toggle-option">
+                            <input type="radio" name="editJenis" value="masuk">
+                            <span class="toggle-box toggle-masuk">Uang Masuk</span>
+                        </label>
+                        <label class="toggle-option">
+                            <input type="radio" name="editJenis" value="keluar">
+                            <span class="toggle-box toggle-keluar">Uang Keluar</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editTanggal">Tanggal</label>
+                        <input type="date" id="editTanggal" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="editKategori">Kategori / Nama</label>
+                        <input type="text" id="editKategori" maxlength="50" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="editKeterangan">Keterangan</label>
+                    <input type="text" id="editKeterangan" maxlength="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="editJumlah">Nominal (Rp)</label>
+                    <input type="number" id="editJumlah" min="1" step="1" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="btnCancelEdit" class="btn btn-secondary">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Hapus -->
+    <div id="deleteModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+        <div class="modal-backdrop" id="closeDeleteBackdrop"></div>
+        <div class="modal-card modal-sm">
+            <div class="modal-header">
+                <h3 id="deleteModalTitle">Hapus Transaksi</h3>
+                <button type="button" id="btnCloseDelete" class="btn-icon" aria-label="Tutup modal">&times;</button>
+            </div>
+            <p class="modal-text">Apakah Anda yakin ingin menghapus transaksi <strong id="deleteTargetName"></strong>?</p>
+            <div class="modal-actions">
+                <button type="button" id="btnCancelDelete" class="btn btn-secondary">Batal</button>
+                <button type="button" id="btnConfirmDelete" class="btn btn-danger">Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="script.js"></script>
+</body>
+</html>
